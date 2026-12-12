@@ -2,6 +2,7 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import { csrfCookieGuard } from './server/auth.ts';
@@ -57,7 +58,11 @@ function isAllowedCorsOrigin(origin: string, req: express.Request): boolean {
   return false;
 }
 
-async function startServer(): Promise<void> {
+export interface CreateAppOptions {
+  serveFrontend?: boolean;
+}
+
+export async function createApp({serveFrontend = false}: CreateAppOptions = {}): Promise<express.Express> {
   const app = express();
   app.set('trust proxy', true);
 
@@ -116,30 +121,39 @@ async function startServer(): Promise<void> {
     res.status(500).send('Internal Server Error');
   });
 
-  // Clean expired sessions every 30 minutes
   cleanupExpiredSessions();
-  setInterval(cleanupExpiredSessions, 30 * 60 * 1000).unref();
 
+  if (serveFrontend) {
+    const distPath = path.resolve(process.cwd(), 'dist');
+    const runningUnderTsx =
+      process.argv.some((arg) => arg.includes('tsx')) || process.env.npm_lifecycle_event === 'dev';
+    const isProd =
+      process.env.NODE_ENV === 'production' ||
+      (!runningUnderTsx && fs.existsSync(path.join(distPath, 'index.html')));
+
+    if (!isProd) {
+      const {createServer: createViteServer} = await import('vite');
+      const vite = await createViteServer({
+        server: {middlewareMode: true},
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } else {
+      app.use(express.static(distPath));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distPath, 'index.html'));
+      });
+    }
+  }
+
+  return app;
+}
+
+export async function startServer(): Promise<void> {
+  const app = await createApp({serveFrontend: true});
   const server = http.createServer(app);
   setupRealtimeServer(server);
-
-  const distPath = path.resolve(process.cwd(), 'dist');
-  const runningUnderTsx = process.argv.some((arg) => arg.includes('tsx')) || process.env.npm_lifecycle_event === 'dev';
-  const isProd = process.env.NODE_ENV === 'production' || (!runningUnderTsx && fs.existsSync(path.join(distPath, 'index.html')));
-
-  if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
-    });
-  }
+  setInterval(cleanupExpiredSessions, 30 * 60 * 1000).unref();
 
   const PORT = Number(process.env.PORT) || 3000;
   server.listen(PORT, '0.0.0.0', () => {
@@ -147,7 +161,10 @@ async function startServer(): Promise<void> {
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
-  process.exit(1);
-});
+const entryFile = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (entryFile === fileURLToPath(import.meta.url)) {
+  startServer().catch((err) => {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  });
+}

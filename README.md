@@ -49,3 +49,17 @@ For deployment:
 - Optionally set both `ADMIN_USERNAME` and `ADMIN_PASSWORD` in deployment secrets for environment-managed Admin login.
 - Set `APP_URL` and/or `CORS_ORIGINS` when the frontend and API are hosted on different origins.
 - Keep `NODE_ENV=production` when starting the app outside the provided start script.
+
+## Vercel
+
+The included `vercel.json` builds the frontend into `dist`, and `api/[...path].ts`
+serves `/api/*` through the Express API.
+
+Set these environment variables in the Vercel project:
+
+- `ADMIN_USERNAME` and `ADMIN_PASSWORD` for environment-managed Admin login.
+- `DATABASE_PATH=/tmp/magic-chat.db` for a writable serverless SQLite file.
+
+Vercel serverless filesystem storage is ephemeral. For durable production data,
+use a persistent external database or Vercel-managed storage and update the
+database adapter accordingly.
