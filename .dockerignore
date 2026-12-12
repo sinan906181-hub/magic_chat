@@ -7,4 +7,5 @@ dist
 data/*.db-wal
 data/*.db-shm
 data/*.db-journal
+data/*.db
 .aistudio

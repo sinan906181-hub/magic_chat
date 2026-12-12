@@ -61,9 +61,18 @@ for chat and admin updates when `/ws` is unavailable.
 
 Set these environment variables in the Vercel project:
 
+- `TURSO_DATABASE_URL` - your persistent Turso/libSQL database URL.
+- `TURSO_AUTH_TOKEN` - your Turso database authentication token.
 - `ADMIN_USERNAME` and `ADMIN_PASSWORD` for environment-managed Admin login.
-- `DATABASE_PATH=/tmp/magic-chat.db` for a writable serverless SQLite file.
 
-Vercel serverless filesystem storage is ephemeral. For durable production data,
-use a persistent external database or Vercel-managed storage and update the
-database adapter accordingly.
+Do not use only `DATABASE_PATH=/tmp/magic-chat.db` for production. Vercel
+serverless filesystem storage is ephemeral. Configure Turso for persistent
+users, passwords, messages, sessions, and Admin settings.
+
+To migrate the existing local database to Turso:
+
+```powershell
+$env:TURSO_DATABASE_URL = "libsql://your-database.turso.io"
+$env:TURSO_AUTH_TOKEN = "your-turso-auth-token"
+npm run db:migrate
+```

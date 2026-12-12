@@ -92,8 +92,9 @@ export async function createApp({serveFrontend = false}: CreateAppOptions = {}):
 
   app.use(express.json({ limit: '4mb' }));
   app.use(cookieParser());
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: getDbHealth().ok });
+  app.get('/api/health', async (_req, res) => {
+    const health = await getDbHealth();
+    res.json({ ok: health.ok });
   });
   app.use('/api', csrfCookieGuard);
   app.use('/api', createApiRouter());
@@ -121,7 +122,7 @@ export async function createApp({serveFrontend = false}: CreateAppOptions = {}):
     res.status(500).send('Internal Server Error');
   });
 
-  cleanupExpiredSessions();
+  await cleanupExpiredSessions();
 
   if (serveFrontend) {
     const distPath = path.resolve(process.cwd(), 'dist');
@@ -140,7 +141,11 @@ export async function createApp({serveFrontend = false}: CreateAppOptions = {}):
       app.use(vite.middlewares);
     } else {
       app.use(express.static(distPath));
-      app.get('*', (_req, res) => {
+      app.use((req, res, next) => {
+        if (req.method !== 'GET') {
+          next();
+          return;
+        }
         res.sendFile(path.join(distPath, 'index.html'));
       });
     }
@@ -153,7 +158,9 @@ export async function startServer(): Promise<void> {
   const app = await createApp({serveFrontend: true});
   const server = http.createServer(app);
   setupRealtimeServer(server);
-  setInterval(cleanupExpiredSessions, 30 * 60 * 1000).unref();
+  setInterval(() => {
+    void cleanupExpiredSessions();
+  }, 30 * 60 * 1000).unref();
 
   const PORT = Number(process.env.PORT) || 3000;
   server.listen(PORT, '0.0.0.0', () => {
