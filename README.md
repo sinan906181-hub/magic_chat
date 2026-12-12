@@ -55,6 +55,10 @@ For deployment:
 The included `vercel.json` builds the frontend into `dist`, and `api/[...path].ts`
 serves `/api/*` through the Express API.
 
+Vercel serverless functions do not support the long-lived WebSocket server used
+by the local Node process. The frontend automatically falls back to REST polling
+for chat and admin updates when `/ws` is unavailable.
+
 Set these environment variables in the Vercel project:
 
 - `ADMIN_USERNAME` and `ADMIN_PASSWORD` for environment-managed Admin login.
